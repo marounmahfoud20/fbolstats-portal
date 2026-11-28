@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import { saveMatchDetails, saveMatchEventEntry, saveMatchMeta, saveMatchReferees, saveMatchSubstitution } from "@/lib/match-actions";
 import MatchShirtNumberEditor from "@/components/MatchShirtNumberEditor";
 import { getDuplicateLineupShirts, shirtNumberOrder } from "@/lib/edition-shirt-numbers";
@@ -669,7 +670,26 @@ export default function MatchDetailsEditor({
             <div id="match-scores-heading" className="bg-[#dfdfdf] border-b border-[#c50000] text-center text-[22px] font-bold py-1">Scores</div>
             <form aria-labelledby="match-scores-heading" onChange={() => setScoresStatus(null)} onSubmit={(e) => { e.preventDefault(); void persistScores(); }}>
               <fieldset disabled={scoresStatus === "saving"} className="p-2 flex flex-col gap-1">
-                <label className="flex items-center gap-1">
+                <div className="grid grid-cols-[2.5rem_repeat(2,minmax(0,1fr))] items-end gap-1 pb-1">
+                  <span aria-hidden="true" />
+                  {([
+                    { side: "A", name: match.teamA, logo: match.teamALogo },
+                    { side: "B", name: match.teamB, logo: match.teamBLogo },
+                  ]).map(({ side, name, logo }) => (
+                    <div key={side} className="flex min-w-0 flex-col items-center gap-1 text-center text-[11px] font-semibold leading-tight">
+                      {logo && <Image src={logo} alt="" width={32} height={32} unoptimized className="h-8 w-8 object-contain" />}
+                      <span>{name}</span>
+                    </div>
+                  ))}
+                </div>
+                {(["ft", "ht", "et", "pk"] as const).map((field) => (
+                  <div key={field} className="grid grid-cols-[2.5rem_repeat(2,minmax(0,1fr))] items-center gap-1">
+                    <span className="font-bold">{field.toUpperCase()}</span>
+                    <input aria-label={`${field.toUpperCase()} score for ${match.teamA}`} value={scores[`${field}A`]} onChange={(e) => setScores((p) => ({ ...p, [`${field}A`]: e.target.value }))} className="mx-auto h-6 w-12 border border-gray-400 px-1 text-center" placeholder="A" />
+                    <input aria-label={`${field.toUpperCase()} score for ${match.teamB}`} value={scores[`${field}B`]} onChange={(e) => setScores((p) => ({ ...p, [`${field}B`]: e.target.value }))} className="mx-auto h-6 w-12 border border-gray-400 px-1 text-center" placeholder="B" />
+                  </div>
+                ))}
+                <label className="mt-1 flex items-center gap-1">
                   <span className="w-16 font-bold">Status</span>
                   <select
                     name="status"
@@ -681,13 +701,6 @@ export default function MatchDetailsEditor({
                     {MATCH_STATUSES.map(status => <option key={status} value={status}>{status}</option>)}
                   </select>
                 </label>
-                {(["ft", "ht", "et", "pk"] as const).map((field) => (
-                  <div key={field} className="flex items-center gap-1">
-                    <span className="w-10 font-bold">{field.toUpperCase()}</span>
-                    <input value={scores[`${field}A`]} onChange={(e) => setScores((p) => ({ ...p, [`${field}A`]: e.target.value }))} className="border border-gray-400 px-1 h-6 w-12 text-center" placeholder="A" />
-                    <input value={scores[`${field}B`]} onChange={(e) => setScores((p) => ({ ...p, [`${field}B`]: e.target.value }))} className="border border-gray-400 px-1 h-6 w-12 text-center" placeholder="B" />
-                  </div>
-                ))}
                 <div className="mt-1 flex items-center justify-end gap-2">
                   <span role="status" className="text-xs">
                     {scoresStatus === "saved" ? "Saved" : scoresStatus === "error" ? "Could not save scores and status. Please try again." : ""}
