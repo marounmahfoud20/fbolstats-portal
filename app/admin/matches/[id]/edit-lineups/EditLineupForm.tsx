@@ -138,9 +138,6 @@ export default function EditLineupForm({
       if (!deduped.has(m.person.id)) deduped.set(m.person.id, m.person);
     }
     return Array.from(deduped.values()).sort((a, b) => {
-      const aNum = Number.POSITIVE_INFINITY;
-      const bNum = Number.POSITIVE_INFINITY;
-      if (aNum !== bNum) return aNum - bNum;
       const aName = (a.commonName || `${a.firstName || ""} ${a.lastName || ""}`).trim().toLowerCase();
       const bName = (b.commonName || `${b.firstName || ""} ${b.lastName || ""}`).trim().toLowerCase();
       return aName.localeCompare(bName);
@@ -353,7 +350,14 @@ export default function EditLineupForm({
 
   const renderEligiblePlayerColumn = (team: TeamData, players: Person[]) => {
     if (!team) return <div className="text-gray-400">Team not found in DB</div>;
-    const availablePlayers = players.filter((player) => !savedLineupSelections[`${team.id}-${player.id}`]);
+    // The list is already alphabetical. Preserve that order for ties and keep draft edits in place.
+    const availablePlayers = players
+      .filter(player => !savedLineupSelections[`${team.id}-${player.id}`])
+      .sort((a, b) => {
+        const aNumber = shirtNumberOrder(savedShirtNumber(team.id, a.id));
+        const bNumber = shirtNumberOrder(savedShirtNumber(team.id, b.id));
+        return aNumber === bNumber ? 0 : aNumber - bNumber;
+      });
     return (
       <div className="flex-1">
         <h3 className="font-bold text-[#040f4f] border-b border-gray-300 pb-1 mb-2">{team.name}</h3>

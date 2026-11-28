@@ -17,7 +17,7 @@ function load(file, modules = {}) {
 }
 const plain = value => JSON.parse(JSON.stringify(value));
 
-function formHarness({ fail = false, existingAppearances = [], pendingSave } = {}) {
+function formHarness({ fail = false, existingAppearances = [], pendingSave, initialShirts = { 1: '9', 2: '' } } = {}) {
   const states = [], saves = [], navigation = [], refs = [];
   let cursor = 0;
   let refCursor = 0;
@@ -42,7 +42,7 @@ function formHarness({ fail = false, existingAppearances = [], pendingSave } = {
     '@/lib/membership-eligibility': { isMembershipActiveOnDate: () => true },
   });
   const people = ['Alpha', 'Beta', 'Hasan Farhat'].map((commonName, i) => ({ id: i + 1, commonName, firstName: null, lastName: null, position: null }));
-  const props = { matchId: 878, matchDate: '2026-11-18', teamA: { id: 10, name: 'Lebanon', memberships: people.map(person => ({ id: person.id, role: 'Player', startDate: null, endDate: null, isActive: true, person })) }, teamB: null, existingAppearances, initialShirts: { 1: '9', 2: '' }, suggestedShirts: { '10-1': '4', '10-2': '8', '10-3': '4' } };
+  const props = { matchId: 878, matchDate: '2026-11-18', teamA: { id: 10, name: 'Lebanon', memberships: people.map(person => ({ id: person.id, role: 'Player', startDate: null, endDate: null, isActive: true, person })) }, teamB: null, existingAppearances, initialShirts, suggestedShirts: { '10-1': '4', '10-2': '8', '10-3': '4' } };
   const render = () => { cursor = 0; refCursor = 0; return Form(props); };
   function walk(node) {
     if (!node || typeof node !== 'object') return [];
@@ -102,6 +102,22 @@ test('suggested numbers are editable drafts and current match numbers, including
   h.find('Select Hasan Farhat as substitute for Lebanon').props.onChange();
   await h.save();
   assert.deepEqual(h.saves[0][2], [{ personId: 3, number: '17' }]);
+});
+
+test('eligible players sort by saved or suggested number and then by name, with blank numbers last', () => {
+  const shirtLabels = form => form.nodes().map(node => node.props?.['aria-label']).filter(label => label?.startsWith('Shirt number for '));
+  const alpha = 'Shirt number for Alpha (10)';
+  const beta = 'Shirt number for Beta (10)';
+  const hasan = 'Shirt number for Hasan Farhat (10)';
+  const form = formHarness({ initialShirts: { 1: '12', 2: '' } });
+  assert.deepEqual(shirtLabels(form), [hasan, alpha, beta]);
+  form.find(hasan).props.onChange({ target: { value: '22' } });
+  assert.deepEqual(shirtLabels(form), [hasan, alpha, beta]);
+
+  const tied = formHarness({ initialShirts: { 1: '04', 2: '' } });
+  assert.deepEqual(shirtLabels(tied), [alpha, hasan, beta]);
+  const blank = formHarness({ initialShirts: { 1: '', 2: '', 3: '' } });
+  assert.deepEqual(shirtLabels(blank), [alpha, beta, hasan]);
 });
 
 test('failed save keeps selections and edited numbers available to retry', async () => {
