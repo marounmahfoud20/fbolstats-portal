@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { shirtNumberOrder } from "@/lib/edition-shirt-numbers";
+import { getDuplicateLineupShirts, shirtNumberOrder } from "@/lib/edition-shirt-numbers";
 import { saveMatchLineups } from "@/lib/match-actions";
 import { isMembershipActiveOnDate } from "@/lib/membership-eligibility";
 
@@ -51,15 +51,20 @@ export default function EditLineupForm({
     initialShirts[personId] ?? suggestedShirts[`${teamId}-${personId}`] ?? "";
   const shirtNumber = (teamId: number, personId: number) =>
     shirtDrafts[`${teamId}-${personId}`] ?? savedShirtNumber(teamId, personId);
+  const duplicateShirts = getDuplicateLineupShirts(Object.keys(lineupSelections).map(key => {
+    const [teamId, personId] = key.split("-").map(Number);
+    return { teamId, personId, number: shirtNumber(teamId, personId) };
+  }));
 
-  const renderShirtInput = (teamId: number, player: Person) => (
+  const renderShirtInput = (teamId: number, player: Person, duplicate: boolean) => (
     <input
       inputMode="numeric"
       maxLength={3}
       aria-label={`Shirt number for ${player.commonName || `${player.firstName || ""} ${player.lastName || ""}`.trim()} (${teamId})`}
+      aria-description={duplicate ? "Duplicate shirt number for this team" : undefined}
       value={shirtNumber(teamId, player.id)}
       onChange={(event) => setShirtDrafts(prev => ({ ...prev, [`${teamId}-${player.id}`]: event.target.value.replace(/\D/g, "") }))}
-      className="h-7 w-full min-w-8 border border-gray-300 bg-white text-center font-bold text-[#040f4f] focus:border-blue-500"
+      className={`h-7 w-full min-w-8 border text-center font-bold text-[#040f4f] focus:border-blue-500 ${duplicate ? "border-orange-500 bg-orange-100" : "border-gray-300 bg-white"}`}
     />
   );
 
@@ -235,10 +240,11 @@ export default function EditLineupForm({
               <div className="space-y-1">
                 {selectedPlayers.map((player) => {
                   const name = player.commonName || `${player.firstName || ""} ${player.lastName || ""}`.trim() || `Player ${player.id}`;
+                  const duplicate = duplicateShirts.has(`${team.id}-${player.id}`);
                   return (
-                    <div key={player.id} className="flex items-center gap-2 border-b border-[#f4a01c]/20 pb-1">
+                    <div key={player.id} className={`flex items-center gap-2 border-b border-[#f4a01c]/20 pb-1 ${duplicate ? "bg-orange-100 text-[#040f4f]" : ""}`}>
                       <span className="w-12 shrink-0">
-                        {renderShirtInput(team.id, player)}
+                        {renderShirtInput(team.id, player, duplicate)}
                       </span>
                       <span className="min-w-0 flex-1 break-words">{name}</span>
                       <select
@@ -362,8 +368,9 @@ export default function EditLineupForm({
           {availablePlayers.map((p) => {
             const key = `${team.id}-${p.id}`;
             const currentRole = lineupSelections[key] || "";
+            const duplicate = duplicateShirts.has(key);
             return (
-              <div key={p.id} className="grid grid-cols-[32px_32px_56px_1fr] items-center text-xs border-b border-gray-100 pb-1">
+              <div key={p.id} className={`grid grid-cols-[32px_32px_56px_1fr] items-center text-xs border-b border-gray-100 pb-1 ${duplicate ? "bg-orange-100" : ""}`}>
                 <label className="flex justify-center">
                   <input
                     type="checkbox"
@@ -383,7 +390,7 @@ export default function EditLineupForm({
                   />
                 </label>
                 <span className="mx-1">
-                  {renderShirtInput(team.id, p)}
+                  {renderShirtInput(team.id, p, duplicate)}
                 </span>
                 <span className="truncate">{p.commonName || `${p.firstName || ""} ${p.lastName || ""}`}</span>
               </div>

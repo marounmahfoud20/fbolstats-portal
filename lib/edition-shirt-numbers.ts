@@ -18,6 +18,24 @@ export function shirtNumberOrder(number: string | undefined): number {
   return value && /^\d+$/.test(value) ? Number(value) : Infinity;
 }
 
+export function getDuplicateLineupShirts(players: { teamId: number | null; personId: number; number?: string }[]): Set<string> {
+  const firstByTeamNumber = new Map<string, string>();
+  const duplicates = new Set<string>();
+  for (const player of players) {
+    const number = shirtNumberOrder(player.number);
+    if (player.teamId === null || !Number.isFinite(number)) continue;
+    const playerKey = `${player.teamId}-${player.personId}`;
+    const numberKey = `${player.teamId}-${number}`;
+    const first = firstByTeamNumber.get(numberKey);
+    if (first === undefined) firstByTeamNumber.set(numberKey, playerKey);
+    else if (first !== playerKey) {
+      duplicates.add(first);
+      duplicates.add(playerKey);
+    }
+  }
+  return duplicates;
+}
+
 export function getMatchShirtNumbers(
   appearances: LineupAppearance[],
   shirts: { personId: number; number: string | null }[],

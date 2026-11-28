@@ -4,11 +4,12 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveMatchShirtNumber } from "@/lib/match-actions";
 
-export default function MatchShirtNumberEditor({ matchId, personId, playerName, number }: {
+export default function MatchShirtNumberEditor({ matchId, personId, playerName, number, duplicate = false }: {
   matchId: number;
   personId: number;
   playerName: string;
   number: string;
+  duplicate?: boolean;
 }) {
   const router = useRouter();
   const saveInProgress = useRef(false);
@@ -46,6 +47,7 @@ export default function MatchShirtNumberEditor({ matchId, personId, playerName, 
           inputMode="numeric"
           maxLength={3}
           aria-label={`Shirt number for ${playerName}`}
+          aria-description={duplicate ? "Duplicate shirt number for this team" : undefined}
           aria-invalid={!!error}
           value={draft}
           disabled={saving}
@@ -57,15 +59,16 @@ export default function MatchShirtNumberEditor({ matchId, personId, playerName, 
               event.currentTarget.blur();
             }
           }}
-          className="h-7 w-full min-w-8 border border-blue-500 bg-white text-center font-bold disabled:opacity-60"
+          className={`h-7 w-full min-w-8 border border-blue-500 text-center font-bold disabled:opacity-60 ${duplicate ? "bg-orange-100" : "bg-white"}`}
         />
       ) : (
         <button
           type="button"
           aria-label={`${number ? "Edit" : "Add"} shirt number for ${playerName}`}
-          title="Click to add or edit shirt number"
+          aria-description={duplicate ? "Duplicate shirt number for this team" : undefined}
+          title={duplicate ? "Duplicate shirt number for this team" : "Click to add or edit shirt number"}
           onClick={() => { setDraft(number); setError(""); setEditing(true); }}
-          className="h-7 w-full min-w-8 cursor-text border border-gray-300 bg-white text-center font-bold hover:border-blue-500 focus-visible:outline-2 focus-visible:outline-blue-500"
+          className={`h-7 w-full min-w-8 cursor-text border text-center font-bold hover:border-blue-500 focus-visible:outline-2 focus-visible:outline-blue-500 ${duplicate ? "border-orange-500 bg-orange-100" : "border-gray-300 bg-white"}`}
         >
           {number || "\u00a0"}
         </button>

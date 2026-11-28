@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { saveMatchDetails, saveMatchEventEntry, saveMatchMeta, saveMatchReferees, saveMatchSubstitution } from "@/lib/match-actions";
 import MatchShirtNumberEditor from "@/components/MatchShirtNumberEditor";
-import { shirtNumberOrder } from "@/lib/edition-shirt-numbers";
+import { getDuplicateLineupShirts, shirtNumberOrder } from "@/lib/edition-shirt-numbers";
 import { combineGoalAndAssistEvents } from "@/lib/goal-assist-events";
 import { isSubstitutionIn, matchTime, playersOnField } from "@/lib/substitutions";
 import { saveTeamOwnGoal } from "@/lib/team-own-goal-actions";
@@ -384,6 +384,12 @@ export default function MatchDetailsEditor({
     };
   }, [appearances, initialShirts, match.teamA, match.teamB]);
 
+  const duplicateShirts = useMemo(() => getDuplicateLineupShirts([
+    ...lineups.teamA.starters, ...lineups.teamA.subs, ...lineups.teamB.starters, ...lineups.teamB.subs,
+  ].map(({ person, teamId }) => ({ personId: person.id, teamId, number: initialShirts[person.id] }))), [lineups, initialShirts]);
+  const hasDuplicateShirt = (appearance: Appearance | null) =>
+    appearance !== null && duplicateShirts.has(`${appearance.teamId}-${appearance.person.id}`);
+
   const [refInputs, setRefInputs] = useState({
     main: lineups.referees.main ? displayName(lineups.referees.main.person) : "",
     a1: lineups.referees.a1 ? displayName(lineups.referees.a1.person) : "",
@@ -584,15 +590,16 @@ export default function MatchDetailsEditor({
     return ev.playerName;
   };
 
-  const renderShirtCell = (personId: number) => {
-    const person = appearances.find((appearance) => appearance.person.id === personId)?.person;
+  const renderShirtCell = (appearance: Appearance) => {
+    const { person } = appearance;
     return (
       <MatchShirtNumberEditor
-        key={personId}
+        key={person.id}
         matchId={match.id}
-        personId={personId}
-        playerName={person ? displayName(person) : `Player ${personId}`}
-        number={initialShirts[personId] || ""}
+        personId={person.id}
+        playerName={displayName(person)}
+        number={initialShirts[person.id] || ""}
+        duplicate={hasDuplicateShirt(appearance)}
       />
     );
   };
@@ -891,17 +898,17 @@ export default function MatchDetailsEditor({
                 const rightFlag = right ? nationalityFlag(right.person.nationality) : "";
                 return (
                   <div key={`starter-${i}`} className="grid grid-cols-[250px_30px_28px_56px_18px_56px_28px_30px_250px] items-center leading-6">
-                    <span className="text-right">
+                    <span className={`text-right ${hasDuplicateShirt(left) ? "bg-orange-100" : ""}`}>
                       {left ? <button type="button" disabled={savingSubstitution} onClick={() => selectEventPlayer(left)} className="hover:underline">{leftName}</button> : "\u00A0"}
                     </span>
                     <span className="text-center font-bold">{leftPos || "\u00A0"}</span>
                     <span className="text-center">{leftFlag || "\u00A0"}</span>
-                    <span className="text-center font-bold">{left ? renderShirtCell(left.person.id) : "\u00A0"}</span>
+                    <span className="text-center font-bold">{left ? renderShirtCell(left) : "\u00A0"}</span>
                     <span className="text-left">&nbsp;</span>
-                    <span className="text-center font-bold">{right ? renderShirtCell(right.person.id) : "\u00A0"}</span>
+                    <span className="text-center font-bold">{right ? renderShirtCell(right) : "\u00A0"}</span>
                     <span className="text-center">{rightFlag || "\u00A0"}</span>
                     <span className="text-center font-bold">{rightPos || "\u00A0"}</span>
-                    <span className="text-left">
+                    <span className={`text-left ${hasDuplicateShirt(right) ? "bg-orange-100" : ""}`}>
                       {right ? <button type="button" disabled={savingSubstitution} onClick={() => selectEventPlayer(right)} className="hover:underline">{rightName}</button> : "\u00A0"}
                     </span>
                   </div>
@@ -919,17 +926,17 @@ export default function MatchDetailsEditor({
                 const rightFlag = right ? nationalityFlag(right.person.nationality) : "";
                 return (
                   <div key={`sub-${i}`} className="grid grid-cols-[250px_30px_28px_56px_18px_56px_28px_30px_250px] items-center leading-6 bg-gray-50">
-                    <span className="text-right">
+                    <span className={`text-right ${hasDuplicateShirt(left) ? "bg-orange-100" : ""}`}>
                       {left ? <button type="button" disabled={savingSubstitution} onClick={() => selectEventPlayer(left)} className="hover:underline">{leftName}</button> : "\u00A0"}
                     </span>
                     <span className="text-center font-bold">{leftPos || "\u00A0"}</span>
                     <span className="text-center">{leftFlag || "\u00A0"}</span>
-                    <span className="inline-flex items-center gap-1">{left ? <><span className="w-8 shrink-0">{renderShirtCell(left.person.id)}</span>{renderSubstitutionArrow(left)}</> : "\u00A0"}</span>
+                    <span className="inline-flex items-center gap-1">{left ? <><span className="w-8 shrink-0">{renderShirtCell(left)}</span>{renderSubstitutionArrow(left)}</> : "\u00A0"}</span>
                     <span className="text-left">&nbsp;</span>
-                    <span className="inline-flex items-center gap-1">{right ? <><span className="w-8 shrink-0">{renderShirtCell(right.person.id)}</span>{renderSubstitutionArrow(right)}</> : "\u00A0"}</span>
+                    <span className="inline-flex items-center gap-1">{right ? <><span className="w-8 shrink-0">{renderShirtCell(right)}</span>{renderSubstitutionArrow(right)}</> : "\u00A0"}</span>
                     <span className="text-center">{rightFlag || "\u00A0"}</span>
                     <span className="text-center font-bold">{rightPos || "\u00A0"}</span>
-                    <span className="text-left">
+                    <span className={`text-left ${hasDuplicateShirt(right) ? "bg-orange-100" : ""}`}>
                       {right ? <button type="button" disabled={savingSubstitution} onClick={() => selectEventPlayer(right)} className="hover:underline">{rightName}</button> : "\u00A0"}
                     </span>
                   </div>

@@ -115,6 +115,37 @@ test('failed save keeps selections and edited numbers available to retry', async
   assert.equal(h.navigation.length, 0);
 });
 
+test('duplicate shirt numbers highlight both selected teammates and clear as the draft changes', () => {
+  const h = formHarness({ existingAppearances: [{ personId: 1, teamId: 10, role: 'Starter' }] });
+  const alpha = () => h.find('Shirt number for Alpha (10)');
+  const hasan = () => h.find('Shirt number for Hasan Farhat (10)');
+  const isHighlighted = input => input.props.className.includes('bg-orange-100');
+  hasan().props.onChange({ target: { value: '09' } });
+  assert.ok(!isHighlighted(alpha()) && !isHighlighted(hasan()));
+  h.find('Select Hasan Farhat as substitute for Lebanon').props.onChange();
+  assert.ok(isHighlighted(alpha()) && isHighlighted(hasan()));
+  assert.equal(alpha().props['aria-description'], 'Duplicate shirt number for this team');
+  hasan().props.onChange({ target: { value: '15' } });
+  assert.ok(!isHighlighted(alpha()) && !isHighlighted(hasan()));
+  hasan().props.onChange({ target: { value: '9' } });
+  assert.ok(isHighlighted(alpha()) && isHighlighted(hasan()));
+  h.find('Select Hasan Farhat as substitute for Lebanon').props.onChange();
+  assert.ok(!isHighlighted(alpha()) && !isHighlighted(hasan()));
+});
+
+test('duplicate shirt matching ignores blanks and the opposing team and marks every teammate sharing a number', () => {
+  const { getDuplicateLineupShirts } = load('../lib/edition-shirt-numbers.ts');
+  const players = [
+    { teamId: 10, personId: 1, number: '1' },
+    { teamId: 10, personId: 2, number: '01' },
+    { teamId: 10, personId: 3, number: '1' },
+    { teamId: 10, personId: 4, number: '' },
+    { teamId: 10, personId: 5, number: ' ' },
+    { teamId: 20, personId: 6, number: '1' },
+  ];
+  assert.deepEqual([...getDuplicateLineupShirts(players)], ['10-1', '10-2', '10-3']);
+});
+
 test('saved starter/substitute sections do not move players until saving a role change', async () => {
   const h = formHarness({ existingAppearances: [{ personId: 1, teamId: 10, role: 'Starter' }] });
   const role = () => h.find('Lineup role for Alpha (Lebanon)');
