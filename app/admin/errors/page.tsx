@@ -29,6 +29,14 @@ function GoalCount({ logged, mismatch }: { logged: number; mismatch: number | nu
   );
 }
 
+function StarterCount({ count }: { count: number }) {
+  return count >= 11 ? count : (
+    <span className="rounded bg-red-100 px-1.5 py-0.5 font-semibold text-red-800" title="Fewer than 11 starters">
+      {count}<span className="sr-only"> starters, fewer than 11</span>
+    </span>
+  );
+}
+
 export default async function MatchErrorsPage({ searchParams }: {
   searchParams: Promise<{ page?: string | string[]; team?: string | string[] }>;
 }) {
@@ -82,7 +90,7 @@ export default async function MatchErrorsPage({ searchParams }: {
         <div>
           <h1 className="text-2xl font-bold">Match Errors</h1>
           <p className="mt-1 text-xs text-slate-600">
-            Team checks are shown home / away. Red numbers mark a mismatch with the Lebanon score.
+            Team checks are shown home / away. Red marks fewer than 11 starters or a mismatch with the Lebanon score.
           </p>
         </div>
         <p className="text-xs tabular-nums text-slate-600">
@@ -127,7 +135,9 @@ export default async function MatchErrorsPage({ searchParams }: {
                     {extraTime && <div className="text-slate-600">{extraTime.join("–")} AET</div>}
                     {penalties && <div className="text-slate-600">{penalties.join("–")} pens</div>}
                   </td>
-                  <td className="px-2 py-2 text-center tabular-nums"><Pair home={home.starters} away={away.starters} /></td>
+                  <td className="px-2 py-2 text-center tabular-nums">
+                    <Pair home={<StarterCount count={home.starters} />} away={<StarterCount count={away.starters} />} />
+                  </td>
                   <td className="px-2 py-2 text-center tabular-nums"><Pair home={home.substitutes} away={away.substitutes} /></td>
                   <td className="px-2 py-2 text-center tabular-nums">
                     <Pair home={<GoalCount logged={home.goals} mismatch={home.goalMismatch} />} away={<GoalCount logged={away.goals} mismatch={away.goalMismatch} />} />
