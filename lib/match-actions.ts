@@ -8,7 +8,7 @@ import { cookies } from "next/headers";
 import { randomUUID } from "crypto";
 import { getAdminUserFromCookies } from "@/lib/adminAuth";
 import { isSubstitutionIn, matchTime, playersOnField } from "@/lib/substitutions";
-import { getEditionShirtNumbers } from "@/lib/edition-shirt-numbers";
+import { getLineupShirtNumbers } from "@/lib/edition-shirt-numbers";
 
 class SubstitutionValidationError extends Error {}
 
@@ -121,15 +121,24 @@ export async function saveMatchLineups(
       throw new Error("Shirt numbers must contain up to three digits");
     }
     await prisma.$transaction(async tx => {
-      const match = await tx.match.findUnique({ where: { id: matchId }, include: { group: true, shirts: true } });
+      const match = await tx.match.findUnique({
+        where: { id: matchId },
+        include: {
+          group: { include: { season: { select: { leagueId: true } } } },
+          shirts: true,
+          appearances: { where: { role: { in: ["Starter", "Substitute"] } } },
+        },
+      });
       if (!match) throw new Error("Match not found");
       const teams = await tx.team.findMany({ where: { name: { in: [match.teamA, match.teamB] } }, select: { id: true } });
       if (appearances.some(a => !teams.some(t => t.id === a.teamId))) throw new Error("Choose players from the match teams");
       const players = appearances.filter(a => a.role === "Starter" || a.role === "Substitute");
       if (new Set(players.map(a => a.personId)).size !== players.length) throw new Error("A player can only have one lineup role");
       if (shirts.some(s => !players.some(p => p.personId === s.personId))) throw new Error("Only lineup players can have shirt numbers saved here");
-      const defaults = await getEditionShirtNumbers(tx, {
-        matchId, seasonId: match.group.seasonId, date: match.date, teamIds: teams.map(t => t.id),
+      const defaults = await getLineupShirtNumbers(tx, {
+        matchId, seasonId: match.group.seasonId, leagueId: match.group.season.leagueId,
+        date: match.date, teamIds: teams.map(t => t.id), appearances: match.appearances,
+        personIds: players.map(player => player.personId),
       });
       // Save the entire draft atomically, preserving referee assignments.
       await tx.matchAppearance.deleteMany({ where: { matchId, teamId: { not: null } } });
@@ -146,8 +155,8 @@ export async function saveMatchLineups(
         await tx.matchShirtNumber.createMany({ data: numbers });
       }
     }, { maxWait: 10000, timeout: 15000 });
-    revalidatePath(`/admin/matches/${matchId}`);
-    revalidatePath(`/admin/matches/${matchId}/edit-lineups`);
+    revalidatePath("/admin/matches/[id]", "page");
+    revalidatePath("/admin/matches/[id]/edit-lineups", "page");
   });
 }
 
@@ -316,7 +325,8 @@ export async function saveMatchShirtNumber(matchId: number, personId: number, nu
     create: { matchId, personId, number },
     update: { number },
   });
-  revalidatePath(`/admin/matches/${matchId}`);
+  revalidatePath("/admin/matches/[id]", "page");
+  revalidatePath("/admin/matches/[id]/edit-lineups", "page");
 
   });
 }

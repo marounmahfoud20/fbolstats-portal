@@ -6,7 +6,7 @@ import prisma from "@/lib/prisma";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import EditLineupForm from "./EditLineupForm";
-import { getEditionShirtNumbers } from "@/lib/edition-shirt-numbers";
+import { getLineupShirtNumbers } from "@/lib/edition-shirt-numbers";
 
 export default async function EditLineupsPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = await params;
@@ -18,7 +18,7 @@ export default async function EditLineupsPage({ params }: { params: Promise<{ id
     include: {
       appearances: true,
       shirts: true,
-      group: true,
+      group: { include: { season: { select: { leagueId: true } } } },
     }
   });
 
@@ -42,8 +42,9 @@ export default async function EditLineupsPage({ params }: { params: Promise<{ id
     }
   });
 
-  const suggestedShirts = await getEditionShirtNumbers(prisma, {
-    matchId, seasonId: match.group.seasonId, date: match.date,
+  const suggestedShirts = await getLineupShirtNumbers(prisma, {
+    matchId, seasonId: match.group.seasonId, leagueId: match.group.season.leagueId, date: match.date,
+    appearances: match.appearances,
     teamIds: [teamA?.id, teamB?.id].filter((id): id is number => id != null),
   });
 

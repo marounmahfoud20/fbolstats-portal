@@ -168,9 +168,10 @@ export default function EditLineupForm({
       }
     }
 
-    const shirts = appearances
-      .filter(a => a.role === "Starter" || a.role === "Substitute")
-      .map(a => ({ personId: a.personId, number: shirtNumber(a.teamId, a.personId) }));
+    const shirts = Object.keys(lineupSelections).flatMap(key => {
+      const number = shirtDrafts[key];
+      return number === undefined ? [] : [{ personId: Number(key.split("-")[1]), number }];
+    });
     saveInProgress.current = true;
     setLoading(true);
     setError("");

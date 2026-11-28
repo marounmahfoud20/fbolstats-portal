@@ -86,6 +86,7 @@ test('multiple pending selections keep candidate rows in place, remain reversibl
   await h.save();
   assert.equal(h.saves.length, 1);
   assert.deepEqual(h.saves[0][1], [{ teamId: 10, personId: 1, role: 'Starter' }, { teamId: 10, personId: 3, role: 'Starter' }]);
+  assert.deepEqual(h.saves[0][2], [], 'Untouched numbers are resolved when the lineup is saved');
   assert.equal(h.find('Select Alpha as starter for Lebanon'), undefined);
   assert.ok(h.find('Select Beta as starter for Lebanon'));
   assert.ok(h.navigation.includes('refresh'));
@@ -137,25 +138,39 @@ test('saved starters are ordered by shirt number, with blank shirts last and dra
   assert.deepEqual(roles(), order);
 });
 
-test('edition number lookup scopes by edition, team and prior date, and only uses the matching player appearance', async () => {
-  const { getEditionShirtNumbers } = load('../lib/edition-shirt-numbers.ts');
+test('shirt lookup prefers the current edition and applies competition defaults only to unsaved lineup players', async () => {
+  const { getLineupShirtNumbers } = load('../lib/edition-shirt-numbers.ts');
   let query;
+  const shirt = (personId, teamId, number, seasonId, date, matchId = 700, lineupPersonId = personId) => ({
+    personId, number, matchId, match: { date, group: { seasonId }, appearances: [{ personId: lineupPersonId, teamId }] },
+  });
   const db = { matchShirtNumber: { findMany: async args => {
     query = plain(args);
     return [
-      { personId: 3, number: '4', match: { appearances: [{ personId: 3, teamId: 10 }, { personId: 7, teamId: 20 }] } },
-      { personId: 3, number: '8', match: { appearances: [{ personId: 3, teamId: 10 }] } },
-      { personId: 9, number: '2', match: { appearances: [{ personId: 7, teamId: 10 }] } },
-      { personId: 3, number: '11', match: { appearances: [{ personId: 3, teamId: 20 }] } },
+      shirt(3, 10, '9', 56, '2027-01-02'),
+      shirt(4, 10, '23', 56, '2027-01-02'),
+      shirt(5, 10, '8', 56, '2027-01-02'),
+      shirt(3, 10, '8', 55, '2026-11-16'),
+      shirt(3, 10, '4', 55, '2026-11-15'),
+      shirt(5, 10, '11', 54, '2025-11-10'),
+      shirt(3, 20, '18', 54, '2025-11-10'),
+      shirt(9, 10, '2', 54, '2025-11-10', 700, 7),
+      shirt(6, 10, '17', 54, '2025-11-10'),
     ];
   } } };
-  const numbers = plain(await getEditionShirtNumbers(db, { matchId: 878, seasonId: 55, date: '2026-11-18', teamIds: [10, 20] }));
-  assert.deepEqual(numbers, { '10-3': '4', '20-3': '11' });
-  assert.deepEqual(query.where.match.group, { seasonId: 55 });
+  const numbers = plain(await getLineupShirtNumbers(db, {
+    matchId: 878, seasonId: 55, leagueId: 25, date: '2026-11-18', teamIds: [10, 20],
+    appearances: [{ personId: 6, teamId: 10, role: 'Starter' }, { personId: 4, teamId: 10, role: 'Captain' }],
+  }));
+  assert.deepEqual(numbers, { '10-3': '8', '10-4': '23', '10-5': '11', '20-3': '18' });
+  assert.deepEqual(query.where.match.group, { season: { leagueId: 25 } });
   assert.deepEqual(query.where.match.appearances.some.teamId, { in: [10, 20] });
-  assert.deepEqual(query.where.match.OR, [{ date: { lt: '2026-11-18' } }, { date: '2026-11-18', id: { lt: 878 } }]);
+  assert.deepEqual(query.where.match.OR, [
+    { group: { seasonId: 55 }, OR: [{ date: { lt: '2026-11-18' } }, { date: '2026-11-18', id: { lt: 878 } }] },
+    { group: { seasonId: { not: 55 } } },
+  ]);
   assert.deepEqual(query.where.matchId, { not: 878 });
-  assert.deepEqual(query.orderBy[0], { match: { date: 'desc' } });
+  assert.deepEqual(query.orderBy[0], { match: { date: { sort: 'desc', nulls: 'last' } } });
 });
 
 test('the displayed lineup inherits numbers for saved starters and substitutes without match-specific shirt rows', () => {
@@ -186,13 +201,19 @@ function actionHarness({ fail = false, authenticated = true } = {}) {
     calls.push('transaction');
     const draft = structuredClone(state);
     const tx = {
-      match: { findUnique: async () => ({ id: 878, teamA: 'Lebanon', teamB: 'Iraq', date: '2026-11-18', group: { seasonId: 55 }, shirts: draft.shirts.slice() }) },
+      match: { findUnique: async () => ({ id: 878, teamA: 'Lebanon', teamB: 'Iraq', date: '2026-11-18', group: { seasonId: 55, season: { leagueId: 25 } }, shirts: draft.shirts.slice(), appearances: draft.appearances.slice() }) },
       team: { findMany: async () => [{ id: 10 }, { id: 20 }] },
       matchAppearance: {
         deleteMany: async () => { draft.appearances = draft.appearances.filter(a => a.teamId === null); },
         createMany: async ({ data }) => { draft.appearances.push(...data); },
       },
       matchShirtNumber: {
+        findMany: async () => [
+          { personId: 1, matchId: 800, number: '4', match: { date: '2026-11-10', group: { seasonId: 55 }, appearances: [{ personId: 1, teamId: 10 }] } },
+          { personId: 2, matchId: 800, number: '8', match: { date: '2026-11-10', group: { seasonId: 55 }, appearances: [{ personId: 2, teamId: 10 }] } },
+          { personId: 3, matchId: 650, number: '4', match: { date: '2025-11-18', group: { seasonId: 54 }, appearances: [{ personId: 3, teamId: 10 }] } },
+          { personId: 4, matchId: 650, number: '17', match: { date: '2025-11-18', group: { seasonId: 54 }, appearances: [{ personId: 4, teamId: 10 }] } },
+        ],
         deleteMany: async ({ where }) => { draft.shirts = draft.shirts.filter(s => !where.personId.in.includes(s.personId)); },
         createMany: async ({ data }) => { if (fail) throw Error('write failed'); draft.shirts.push(...data); },
       },
@@ -208,19 +229,22 @@ function actionHarness({ fail = false, authenticated = true } = {}) {
     'next/headers': { cookies: async () => ({}) },
     '@/lib/adminAuth': { getAdminUserFromCookies: () => authenticated ? 'admin' : null },
     '@/lib/substitutions': {},
-    '@/lib/edition-shirt-numbers': { getEditionShirtNumbers: async () => ({ '10-1': '4', '10-2': '8', '10-3': '4' }) },
+    '@/lib/edition-shirt-numbers': load('../lib/edition-shirt-numbers.ts'),
   });
   return { saveMatchLineups, state: () => plain(state), calls };
 }
 
-test('lineup save preserves referees, applies edition defaults and retains current match overrides', async () => {
+test('lineup save saves the other-edition default for new players and preserves existing numbers', async () => {
   const h = actionHarness();
   await h.saveMatchLineups(878, [1, 2, 3].map(personId => ({ personId, teamId: 10, role: 'Starter' })));
   assert.equal(h.state().appearances[0].role, 'Main Referee');
   assert.equal(h.state().shirts.find(s => s.personId === 1).number, '9');
   assert.equal(h.state().shirts.find(s => s.personId === 2).number, '');
   assert.equal(h.state().shirts.find(s => s.personId === 3).number, '4');
-  assert.equal(h.calls.filter(c => c === 'transaction').length, 1);
+  await h.saveMatchLineups(878, [{personId: 4, teamId: 10, role: 'Starter'}], [{personId: 4, number: ''}]);
+  await h.saveMatchLineups(878, [{personId: 4, teamId: 10, role: 'Substitute'}]);
+  assert.equal(h.state().shirts.find(s => s.personId === 4).number, '');
+  assert.equal(h.calls.filter(c => c === 'transaction').length, 3);
 });
 
 test('explicit number edits and clearing override edition defaults', async () => {

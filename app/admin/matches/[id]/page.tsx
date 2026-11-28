@@ -8,7 +8,7 @@ import { notFound } from "next/navigation";
 import MatchDetailsEditor from "./MatchDetailsEditor";
 import EditLineupForm from "./edit-lineups/EditLineupForm";
 import { isDatabaseConnectionError, retryDatabaseRead } from "@/lib/database-read";
-import { getEditionShirtNumbers, getMatchShirtNumbers } from "@/lib/edition-shirt-numbers";
+import { getLineupShirtNumbers, getMatchShirtNumbers } from "@/lib/edition-shirt-numbers";
 
 export default async function MatchDetailsPage({ params }: { params: Promise<{ id: string }> }) {
   try {
@@ -107,8 +107,9 @@ async function renderMatchDetails({ params }: { params: Promise<{ id: string }> 
     })),
   ]);
 
-  const suggestedShirts = await retryDatabaseRead(() => getEditionShirtNumbers(prisma, {
-    matchId, seasonId: match.group.seasonId, date: match.date,
+  const suggestedShirts = await retryDatabaseRead(() => getLineupShirtNumbers(prisma, {
+    matchId, seasonId: match.group.seasonId, leagueId: match.group.season.leagueId, date: match.date,
+    appearances: match.appearances,
     teamIds: [teamAData?.id, teamBData?.id].filter((id): id is number => id != null),
   }));
   const displayedShirts = getMatchShirtNumbers(match.appearances, match.shirts, suggestedShirts);
