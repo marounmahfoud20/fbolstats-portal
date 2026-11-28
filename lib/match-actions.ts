@@ -221,6 +221,7 @@ export async function saveMatchReferees(
 export async function saveMatchMeta(
   matchId: number,
   payload: {
+    status?: string;
     spectators?: string;
     ftA?: string;
     ftB?: string;
@@ -233,13 +234,23 @@ export async function saveMatchMeta(
   }
 ) {
   return withAdminActivity("saveMatchMeta", { matchId, payload }, async () => {
-  await prisma.matchMeta.upsert({
-    where: { matchId },
-    create: { matchId, ...payload },
-    update: payload,
-  });
-  revalidatePath(`/admin/matches/${matchId}`);
+    if (!getAdminUserFromCookies(await cookies())) throw new Error("Unauthorized");
+    const { status, spectators, ftA, ftB, htA, htB, etA, etB, pkA, pkB } = payload;
+    const scores = { spectators, ftA, ftB, htA, htB, etA, etB, pkA, pkB };
+    const values = Object.values(scores);
+    if (!Number.isSafeInteger(matchId) || matchId <= 0 ||
+      ![status, ...values].every(value => value === undefined || typeof value === "string")) {
+      throw new Error("Invalid scores or match status");
+    }
+    const hasMeta = values.some(value => value !== undefined);
+    if (status === undefined && !hasMeta) return;
 
+    await prisma.match.update({
+      where: { id: matchId },
+      data: { status, meta: hasMeta ? { upsert: { create: scores, update: scores } } : undefined },
+    });
+    revalidatePath(`/admin/matches/${matchId}`);
+    revalidatePath("/admin/errors");
   });
 }
 

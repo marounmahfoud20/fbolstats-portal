@@ -43,6 +43,7 @@ const EVENT_OPTIONS: { key: PlayerEventType; iconSrc: string; title: string }[] 
 
 const GOAL_TYPES = ["Right Foot", "Left Foot", "Head", "Corner", "Free Kick", "Other"] as const;
 const SUBSTITUTION_REASONS = ["Injury", "Resting", "Tactical", "Special Achievements"];
+const MATCH_STATUSES = ["Played", "Playing", "Fixture", "Awarded", "Cancelled", "Voided", "Postponed", "Suspended", "Break"];
 
 const BOOKING_REASONS = [
   "",
@@ -180,8 +181,7 @@ export default function MatchDetailsEditor({
   initialNote: string | null;
 }) {
   const savesInProgress = useRef({ scores: false, details: false, referees: false, event: false, substitution: false, ownGoal: false });
-  const [savingScores, setSavingScores] = useState(false);
-  const [scoresError, setScoresError] = useState("");
+  const [scoresStatus, setScoresStatus] = useState<"saving" | "saved" | "error" | null>(null);
   const [detailsStatus, setDetailsStatus] = useState<"saving" | "saved" | "error" | null>(null);
   const [refereesStatus, setRefereesStatus] = useState<"saving" | "saved" | "error" | null>(null);
   const [ownGoal, setOwnGoal] = useState<{ teamId: string; minute: string; extraTime: string; eventId?: number } | null>(null);
@@ -208,12 +208,12 @@ export default function MatchDetailsEditor({
     date: match.date || "",
     time: match.time || "",
     round: match.roundName,
-    status: match.status || "",
     venue: match.venue || "",
     spectators: initialMeta?.spectators || "",
   });
   const [matchDetails, setMatchDetails] = useState(savedDetails);
-  const [scores, setScores] = useState({
+  const [savedScores, setSavedScores] = useState({
+    status: match.status,
     ftA: initialMeta?.ftA || "",
     ftB: initialMeta?.ftB || "",
     htA: initialMeta?.htA || "",
@@ -223,6 +223,7 @@ export default function MatchDetailsEditor({
     pkA: initialMeta?.pkA || "",
     pkB: initialMeta?.pkB || "",
   });
+  const [scores, setScores] = useState(savedScores);
 
   const [selectedPlayer, setSelectedPlayer] = useState<SelectedPlayer | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<PlayerEventType>((initialEvents[0]?.eventType as PlayerEventType) || "goal");
@@ -428,16 +429,20 @@ export default function MatchDetailsEditor({
 
   const persistScores = async () => {
     if (savesInProgress.current.scores) return;
+    const changes: Partial<typeof scores> = {};
+    for (const field of Object.keys(scores) as (keyof typeof scores)[]) {
+      if (scores[field] !== savedScores[field]) changes[field] = scores[field];
+    }
     savesInProgress.current.scores = true;
-    setSavingScores(true);
-    setScoresError("");
+    setScoresStatus("saving");
     try {
-      await saveMatchMeta(match.id, scores);
+      if (Object.keys(changes).length) await saveMatchMeta(match.id, changes);
+      setSavedScores(scores);
+      setScoresStatus("saved");
     } catch {
-      setScoresError("Could not save scores. Please try again.");
+      setScoresStatus("error");
     } finally {
       savesInProgress.current.scores = false;
-      setSavingScores(false);
     }
   };
 
@@ -641,24 +646,6 @@ export default function MatchDetailsEditor({
                   </label>
                 ))}
                 <label className="flex items-center gap-1">
-                  <span className="w-16 font-bold">Status</span>
-                  <select
-                    value={matchDetails.status}
-                    onChange={(e) => setMatchDetails((p) => ({ ...p, status: e.target.value }))}
-                    className="border border-gray-400 px-1 py-0.5 flex-1 h-6 bg-white"
-                  >
-                    <option value="Played">Played</option>
-                    <option value="Playing">Playing</option>
-                    <option value="Fixture">Fixture</option>
-                    <option value="Awarded">Awarded</option>
-                    <option value="Cancelled">Cancelled</option>
-                    <option value="Voided">Voided</option>
-                    <option value="Postponed">Postponed</option>
-                    <option value="Suspended">Suspended</option>
-                    <option value="Break">Break</option>
-                  </select>
-                </label>
-                <label className="flex items-center gap-1">
                   <span className="w-16 font-bold">Venue</span>
                   <input list="venue-list" value={matchDetails.venue} onChange={(e) => setMatchDetails((p) => ({ ...p, venue: e.target.value }))} className="border border-gray-400 px-1 py-0.5 flex-1 min-w-0 h-6" />
                 </label>
@@ -679,19 +666,37 @@ export default function MatchDetailsEditor({
           </div>
 
           <div className="border border-[#c50000] bg-white rounded-md overflow-hidden">
-            <div className="bg-[#dfdfdf] border-b border-[#c50000] text-center text-[22px] font-bold py-1">Scores</div>
-            <form className="p-2 flex flex-col gap-1" onSubmit={(e) => { e.preventDefault(); void persistScores(); }}>
-              {(["FT", "HT", "ET", "PK"] as const).map((k) => (
-                <div key={k} className="flex items-center gap-1">
-                  <span className="w-10 font-bold">{k}</span>
-                  <input value={scores[`${k.toLowerCase()}A` as keyof typeof scores]} onChange={(e) => setScores((p) => ({ ...p, [`${k.toLowerCase()}A`]: e.target.value }))} className="border border-gray-400 px-1 h-6 w-12 text-center" placeholder="A" />
-                  <input value={scores[`${k.toLowerCase()}B` as keyof typeof scores]} onChange={(e) => setScores((p) => ({ ...p, [`${k.toLowerCase()}B`]: e.target.value }))} className="border border-gray-400 px-1 h-6 w-12 text-center" placeholder="B" />
+            <div id="match-scores-heading" className="bg-[#dfdfdf] border-b border-[#c50000] text-center text-[22px] font-bold py-1">Scores</div>
+            <form aria-labelledby="match-scores-heading" onChange={() => setScoresStatus(null)} onSubmit={(e) => { e.preventDefault(); void persistScores(); }}>
+              <fieldset disabled={scoresStatus === "saving"} className="p-2 flex flex-col gap-1">
+                <label className="flex items-center gap-1">
+                  <span className="w-16 font-bold">Status</span>
+                  <select
+                    name="status"
+                    value={scores.status}
+                    onChange={(e) => setScores((p) => ({ ...p, status: e.target.value }))}
+                    className="border border-gray-400 px-1 py-0.5 flex-1 h-6 bg-white"
+                  >
+                    {!MATCH_STATUSES.includes(scores.status) && <option value={scores.status}>{scores.status || "Unknown"}</option>}
+                    {MATCH_STATUSES.map(status => <option key={status} value={status}>{status}</option>)}
+                  </select>
+                </label>
+                {(["ft", "ht", "et", "pk"] as const).map((field) => (
+                  <div key={field} className="flex items-center gap-1">
+                    <span className="w-10 font-bold">{field.toUpperCase()}</span>
+                    <input value={scores[`${field}A`]} onChange={(e) => setScores((p) => ({ ...p, [`${field}A`]: e.target.value }))} className="border border-gray-400 px-1 h-6 w-12 text-center" placeholder="A" />
+                    <input value={scores[`${field}B`]} onChange={(e) => setScores((p) => ({ ...p, [`${field}B`]: e.target.value }))} className="border border-gray-400 px-1 h-6 w-12 text-center" placeholder="B" />
+                  </div>
+                ))}
+                <div className="mt-1 flex items-center justify-end gap-2">
+                  <span role="status" className="text-xs">
+                    {scoresStatus === "saved" ? "Saved" : scoresStatus === "error" ? "Could not save scores and status. Please try again." : ""}
+                  </span>
+                  <button type="submit" aria-label="Save scores and status" className="h-6 shrink-0 px-3 border border-gray-500 bg-[#efefef] text-[11px] font-bold disabled:cursor-wait disabled:opacity-60">
+                    {scoresStatus === "saving" ? "Saving..." : "Save"}
+                  </button>
                 </div>
-              ))}
-              {scoresError && <p role="alert" className="text-red-700">{scoresError}</p>}
-              <button type="submit" disabled={savingScores} className="self-end h-6 px-3 border border-gray-500 bg-[#efefef] text-[11px] font-bold disabled:cursor-wait disabled:opacity-60">
-                {savingScores ? "Saving..." : "Save"}
-              </button>
+              </fieldset>
             </form>
           </div>
 
