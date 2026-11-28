@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { Prisma } from "@prisma/client";
 import Link from "next/link";
 import { retryDatabaseRead } from "@/lib/database-read";
 import { summarizeMatchAudit } from "@/lib/match-audit";
@@ -28,14 +29,35 @@ function GoalCount({ logged, mismatch }: { logged: number; mismatch: number | nu
   );
 }
 
-export default async function MatchErrorsPage({ searchParams }: { searchParams: Promise<{ page?: string | string[] }> }) {
-  const { page: rawPage } = await searchParams;
+export default async function MatchErrorsPage({ searchParams }: {
+  searchParams: Promise<{ page?: string | string[]; team?: string | string[] }>;
+}) {
+  const { page: rawPage, team: rawTeam } = await searchParams;
+  const teams = await retryDatabaseRead(() => prisma.team.findMany({
+    where: {
+      type: "national",
+      OR: [
+        { country: { equals: "Lebanon", mode: "insensitive" } },
+        { name: { startsWith: "Lebanon ", mode: "insensitive" } },
+      ],
+    },
+    select: { id: true, name: true },
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+  }));
+  const team = teams.find(candidate => String(candidate.id) === rawTeam);
+  const where: Prisma.MatchWhereInput = team ? {
+    OR: [
+      { teamA: { equals: team.name, mode: "insensitive" } },
+      { teamB: { equals: team.name, mode: "insensitive" } },
+    ],
+  } : {};
   const requested = typeof rawPage === "string" ? Number(rawPage) : 1;
-  const total = await retryDatabaseRead(() => prisma.match.count());
+  const total = await retryDatabaseRead(() => prisma.match.count({ where }));
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = Number.isSafeInteger(requested) ? Math.min(Math.max(1, requested), totalPages) : 1;
   const start = (page - 1) * pageSize;
   const matches = await retryDatabaseRead(() => prisma.match.findMany({
+    where,
     orderBy: [{ date: { sort: "desc", nulls: "last" } }, { id: "desc" }],
     skip: start,
     take: pageSize,
@@ -50,6 +72,9 @@ export default async function MatchErrorsPage({ searchParams }: { searchParams: 
       },
     },
   }));
+  const pageHref = (number: number) => `/admin/errors?${new URLSearchParams({
+    page: String(number), ...(team ? { team: String(team.id) } : {}),
+  })}`;
 
   return (
     <section className="min-w-0 text-[#040f4f]">
@@ -65,6 +90,17 @@ export default async function MatchErrorsPage({ searchParams }: { searchParams: 
         </p>
       </header>
 
+      <form method="get" action="/admin/errors" className="mb-4 flex flex-wrap items-end gap-2 text-xs">
+        <label className="flex flex-col gap-1 font-semibold">
+          Lebanon national team
+          <select name="team" defaultValue={team?.id ?? ""} className="min-w-52 rounded border border-slate-300 bg-white px-2 py-2">
+            <option value="">All matches</option>
+            {teams.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+          </select>
+        </label>
+        <button type="submit" className="rounded border border-[#040f4f] bg-[#f4a01c] px-3 py-2 font-semibold hover:bg-orange-300">Filter</button>
+      </form>
+
       <div role="region" aria-label="Match audit log" tabIndex={0} className="overflow-x-auto rounded-md border border-slate-300 bg-white">
         <table className="w-full min-w-[1150px] text-left text-xs">
           <thead className="border-b border-slate-300 bg-slate-100">
@@ -73,7 +109,7 @@ export default async function MatchErrorsPage({ searchParams }: { searchParams: 
             ))}</tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
-            {!matches.length && <tr><td colSpan={columns.length} className="p-5 text-center text-slate-600">No matches recorded.</td></tr>}
+            {!matches.length && <tr><td colSpan={columns.length} className="p-5 text-center text-slate-600">{team ? `No matches recorded for ${team.name}.` : "No matches recorded."}</td></tr>}
             {matches.map(match => {
               const { home, away, fullTime, extraTime, penalties, referees } = summarizeMatchAudit(match);
               const { name, league } = match.group.season;
@@ -113,9 +149,9 @@ export default async function MatchErrorsPage({ searchParams }: { searchParams: 
 
       {totalPages > 1 && (
         <nav aria-label="Match audit pages" className="mt-4 flex items-center gap-4 text-xs">
-          {page > 1 && <Link href={`/admin/errors?page=${page - 1}`} className="font-semibold text-blue-800 hover:underline">Previous</Link>}
+          {page > 1 && <Link href={pageHref(page - 1)} className="font-semibold text-blue-800 hover:underline">Previous</Link>}
           <span className="text-slate-600">Page {page} of {totalPages}</span>
-          {page < totalPages && <Link href={`/admin/errors?page=${page + 1}`} className="font-semibold text-blue-800 hover:underline">Next</Link>}
+          {page < totalPages && <Link href={pageHref(page + 1)} className="font-semibold text-blue-800 hover:underline">Next</Link>}
         </nav>
       )}
     </section>
