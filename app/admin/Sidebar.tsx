@@ -72,6 +72,18 @@ export default function Sidebar({ leagues, leagueCategories }: { leagues: League
               style={{ filter: "grayscale(1) sepia(1) hue-rotate(165deg) saturate(6) brightness(0.45) contrast(1.2)" }}
             />
           </Link>
+          <Link
+            href="/admin/errors"
+            onClick={() => setOpenMenu(null)}
+            className="flex h-11 w-11 items-center justify-center rounded-xl text-red-700 hover:bg-red-50"
+            title="Match Errors"
+            aria-label="Match Errors"
+          >
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7.5v5m0 4h.01" />
+            </svg>
+          </Link>
         </div>
 
         <div className="flex flex-col items-center gap-2 pb-2">
