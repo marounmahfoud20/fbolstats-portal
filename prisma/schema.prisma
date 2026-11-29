@@ -205,6 +205,12 @@ model ClubEntityLogoHistory {
   updatedAt    DateTime @updatedAt
 }
 
+model ClubLogoImage {
+  id          String @id
+  contentType String
+  content     Bytes
+}
+
 model TeamLogoHistory {
   id          Int      @id @default(autoincrement())
   teamId       Int

@@ -4,8 +4,10 @@ export const generateMetadata = createEntityMetadata("Logo History", "club");
 
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
-import { addClubEntityLogoHistory, deleteClubEntityLogoHistory, updateClubEntityLogoHistory } from '@/lib/actions';
+import { addClubEntityLogoHistory, deleteClubEntityLogoHistory, updateClubEntityLogoHistory } from '@/lib/club-logo-actions';
 import prisma from '@/lib/prisma';
+import { clubLogoTypes } from '@/lib/club-logo-upload';
+import LogoUploadForm from './LogoUploadForm';
 
 export default async function ClubEntityLogoHistoryPage(props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
@@ -32,11 +34,11 @@ export default async function ClubEntityLogoHistoryPage(props: { params: Promise
         <Link href={`/admin/clubentity/${id}`} className="text-[#040f4f] font-semibold hover:underline">Back To Club Details</Link>
       </div>
 
-      <form action={addClubEntityLogoHistory} className="bg-white border border-[#040f4f] p-4 mb-4 text-sm text-[#040f4f] grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+      <LogoUploadForm uploadAction={addClubEntityLogoHistory} className="bg-white border border-[#040f4f] p-4 mb-4 text-sm text-[#040f4f] grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
         <input type="hidden" name="clubEntityId" value={id} />
         <div className="flex flex-col md:col-span-2">
           <label className="font-semibold mb-1">Upload Logo</label>
-          <input type="file" name="logo" required className="text-sm file:mr-4 file:py-2 file:px-4 file:border-0 file:text-sm file:font-semibold file:bg-[#f4a01c] file:text-[#040f4f] hover:file:bg-[#d6d6d6]" />
+          <input type="file" name="logo" accept={clubLogoTypes.join(",")} required className="text-sm file:mr-4 file:py-2 file:px-4 file:border-0 file:text-sm file:font-semibold file:bg-[#f4a01c] file:text-[#040f4f] hover:file:bg-[#d6d6d6]" />
         </div>
         <div className="flex flex-col">
           <label className="font-semibold mb-1">Status</label>
@@ -54,7 +56,7 @@ export default async function ClubEntityLogoHistoryPage(props: { params: Promise
           <label className="font-semibold mb-1">End Date</label>
           <input type="date" name="endDate" className="border border-[#040f4f] p-1.5 outline-none focus:ring-1 focus:ring-[#040f4f]" />
         </div>
-      </form>
+      </LogoUploadForm>
 
       <div className="bg-white border border-[#040f4f] p-3 mb-8">
         {logos.length === 0 ? (
@@ -71,18 +73,18 @@ export default async function ClubEntityLogoHistoryPage(props: { params: Promise
                   </div>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                  <form action={updateClubEntityLogoHistory} className="border border-[#040f4f]/20 p-2 grid grid-cols-1 gap-2">
+                  <LogoUploadForm uploadAction={updateClubEntityLogoHistory} className="border border-[#040f4f]/20 p-2 grid grid-cols-1 gap-2">
                     <input type="hidden" name="clubEntityId" value={id} />
                     <input type="hidden" name="logoHistoryId" value={logo.id} />
                     <input type="hidden" name="status" value={logo.status} />
                     <div className="font-semibold text-xs">Edit Logo</div>
-                    <input type="file" name="logo" className="text-xs file:mr-2 file:py-1 file:px-2 file:border-0 file:text-xs file:font-semibold file:bg-[#f4a01c] file:text-[#040f4f]" />
+                    <input type="file" name="logo" accept={clubLogoTypes.join(",")} className="text-xs file:mr-2 file:py-1 file:px-2 file:border-0 file:text-xs file:font-semibold file:bg-[#f4a01c] file:text-[#040f4f]" />
                     <div className="grid grid-cols-2 gap-2">
                       <input type="date" name="startDate" defaultValue={logo.startDate || ""} className="border border-[#040f4f] p-1 text-xs outline-none focus:ring-1 focus:ring-[#040f4f]" />
                       <input type="date" name="endDate" defaultValue={logo.endDate || ""} disabled={logo.status === 'active'} className="border border-[#040f4f] p-1 text-xs outline-none focus:ring-1 focus:ring-[#040f4f] disabled:bg-gray-100 disabled:text-gray-400" />
                     </div>
                     <button type="submit" className="w-fit bg-[#f4a01c] border border-[#040f4f] text-[#040f4f] font-bold px-3 py-1 text-xs hover:bg-[#040f4f] hover:text-[#f4a01c] transition-colors">Save</button>
-                  </form>
+                  </LogoUploadForm>
                   <form action={deleteClubEntityLogoHistory} className="border border-red-200 p-2 flex flex-col justify-between">
                     <input type="hidden" name="clubEntityId" value={id} />
                     <input type="hidden" name="logoHistoryId" value={logo.id} />
