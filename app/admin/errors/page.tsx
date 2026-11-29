@@ -18,7 +18,7 @@ function Pair({ home, away }: { home: ReactNode; away: ReactNode }) {
 }
 
 function Check({ set }: { set: boolean }) {
-  return <span className={set ? "font-medium text-emerald-700" : "text-slate-500"}>{set ? "Set" : "Missing"}</span>;
+  return <span className={set ? "font-medium text-emerald-700" : "font-semibold text-red-800"}>{set ? "Set" : "Missing"}</span>;
 }
 
 function GoalCount({ logged, mismatch }: { logged: number; mismatch: number | null }) {
@@ -90,7 +90,7 @@ export default async function MatchErrorsPage({ searchParams }: {
         <div>
           <h1 className="text-2xl font-bold">Match Errors</h1>
           <p className="mt-1 text-xs text-slate-600">
-            Team checks are shown home / away. Red marks fewer than 11 starters or a mismatch with the Lebanon score.
+            Team checks are shown home / away. Red marks missing information, fewer than 11 starters, or a mismatch with the Lebanon score.
           </p>
         </div>
         <p className="text-xs tabular-nums text-slate-600">
@@ -130,7 +130,9 @@ export default async function MatchErrorsPage({ searchParams }: {
                   </th>
                   <td className="whitespace-nowrap px-2 py-2 text-center tabular-nums">
                     {fullTime.every(value => value === null) ? (
-                      <span className="text-slate-600">{match.status === "Played" ? "Score missing" : match.status}</span>
+                      <span className="text-slate-600">
+                        {match.status === "Played" ? <>Score <span className="font-semibold text-red-800">missing</span></> : match.status}
+                      </span>
                     ) : <span className="font-semibold">{fullTime[0] ?? "—"}–{fullTime[1] ?? "—"}</span>}
                     {extraTime && <div className="text-slate-600">{extraTime.join("–")} AET</div>}
                     {penalties && <div className="text-slate-600">{penalties.join("–")} pens</div>}
