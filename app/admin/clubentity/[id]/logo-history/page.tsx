@@ -25,7 +25,12 @@ export default async function ClubEntityLogoHistoryPage(props: { params: Promise
     startDate: string | null;
     endDate: string | null;
     isCurrent: boolean;
-  }>>`SELECT "id","logoPath","status","startDate","endDate","isCurrent" FROM "ClubEntityLogoHistory" WHERE "clubEntityId" = ${id} ORDER BY "createdAt" DESC`;
+  }>>`
+    SELECT "id", "logoPath", "status", "startDate", "endDate", "isCurrent"
+    FROM "ClubEntityLogoHistory"
+    WHERE "clubEntityId" = ${id}
+    ORDER BY NULLIF(TRIM("startDate"), '') ASC NULLS LAST, "createdAt" DESC, "id" DESC
+  `;
 
   return (
     <div className="p-6">
