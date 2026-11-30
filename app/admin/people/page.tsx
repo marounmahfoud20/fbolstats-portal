@@ -3,6 +3,7 @@ export const metadata = { title: "People Search" };
 import Link from 'next/link';
 import { PlusCircle } from 'lucide-react';
 import NationalityLabel from '@/components/NationalityLabel';
+import BirthCountryOptions from '@/components/BirthCountryOptions';
 import prisma from '@/lib/prisma';
 import { COUNTRIES, getLegacyCountryIdsForName } from '@/lib/countries';
 import { genderIcon, resolvePositionName } from '@/lib/people-format';
@@ -104,10 +105,10 @@ export default async function PeopleSearchPage(props: { searchParams: Promise<{ 
             </div>
 
             <div className="flex flex-col">
-              <label className="font-semibold mb-1">Country of Birth</label>
-              <select name="countryOfBirth" defaultValue={searchParams.countryOfBirth || ""} className="border border-[#040f4f] p-1.5 bg-white outline-none focus:ring-1 focus:ring-[#040f4f]">
+              <label htmlFor="countryOfBirth" className="font-semibold mb-1">Country of Birth</label>
+              <select id="countryOfBirth" name="countryOfBirth" defaultValue={searchParams.countryOfBirth || ""} className="min-w-0 border border-[#040f4f] p-1.5 bg-white outline-none focus:ring-1 focus:ring-[#040f4f]">
                 <option value=""></option>
-                {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                <BirthCountryOptions selected={searchParams.countryOfBirth} />
               </select>
             </div>
 

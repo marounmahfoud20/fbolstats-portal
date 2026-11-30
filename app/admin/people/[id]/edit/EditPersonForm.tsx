@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { COUNTRIES } from "@/lib/countries";
 import AddressMapPicker from "@/components/AddressMapPicker";
+import BirthCountryOptions from "@/components/BirthCountryOptions";
 
 type PersonFormData = {
   id: number;
@@ -147,7 +148,13 @@ export default function EditPersonForm({ person, action }: { person: PersonFormD
             ) : null}
 
             <div className="flex flex-col"><label className="font-semibold mb-1">Place of Birth</label><AddressMapPicker name="placeOfBirth" valueMode="city" countryFieldName="countryOfBirth" defaultValue={person.placeOfBirth} placeholder="Place of Birth" className="outline-none focus:ring-1 focus:ring-[#040f4f] w-full" /></div>
-            <div className="flex flex-col"><label className="font-semibold mb-1">Country of Birth</label><select name="countryOfBirth" defaultValue={person.countryOfBirth} className="border border-[#040f4f] p-1.5 bg-white outline-none focus:ring-1 focus:ring-[#040f4f]"><option value=""></option>{COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
+            <div className="flex flex-col">
+              <label htmlFor="countryOfBirth" className="font-semibold mb-1">Country of Birth</label>
+              <select id="countryOfBirth" name="countryOfBirth" defaultValue={person.countryOfBirth} className="min-w-0 border border-[#040f4f] p-1.5 bg-white outline-none focus:ring-1 focus:ring-[#040f4f]">
+                <option value=""></option>
+                <BirthCountryOptions selected={person.countryOfBirth} />
+              </select>
+            </div>
             <div className="flex flex-col"><label className="font-semibold mb-1">Nationality</label><select name="nationality" defaultValue={person.nationality} className="border border-[#040f4f] p-1.5 bg-white outline-none focus:ring-1 focus:ring-[#040f4f]"><option value=""></option>{COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
 
             <div className="flex flex-col"><label className="font-semibold mb-1">Gender</label><div className="flex gap-4 mt-1"><label className="flex items-center gap-1 cursor-pointer"><input type="radio" name="gender" value="male" defaultChecked={person.gender === "male"} className="accent-[#040f4f]" /> Male</label><label className="flex items-center gap-1 cursor-pointer"><input type="radio" name="gender" value="female" defaultChecked={person.gender === "female"} className="accent-[#040f4f]" /> Female</label></div></div>

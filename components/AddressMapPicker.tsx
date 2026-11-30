@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getCountryForPlaceSearch, isHistoricalBirthCountry } from "@/lib/birth-countries";
 
 type AddressMapPickerProps = {
   name: string;
@@ -12,6 +13,11 @@ type AddressMapPickerProps = {
   googleApiKey?: string;
   valueMode?: "address" | "city";
 };
+
+function readCountryForPlaceSearch(countryFieldName: string) {
+  const select = document.querySelector<HTMLSelectElement>(`select[name="${CSS.escape(countryFieldName)}"]`);
+  return getCountryForPlaceSearch(select?.value ?? "");
+}
 
 export default function AddressMapPicker({
   name,
@@ -240,9 +246,7 @@ export default function AddressMapPicker({
 
     const timer = setTimeout(async () => {
       try {
-        const country = (
-          document.querySelector<HTMLSelectElement>(`select[name="${CSS.escape(countryFieldName)}"]`)?.value || ""
-        ).trim();
+        const country = readCountryForPlaceSearch(countryFieldName);
         const res = await fetch(
           `/api/address-suggestions?q=${encodeURIComponent(q)}${country ? `&country=${encodeURIComponent(country)}` : ""}`,
           { cache: "no-store" }
@@ -264,6 +268,7 @@ export default function AddressMapPicker({
   function setFieldValue(name: string, nextValue: string) {
     const select = document.querySelector<HTMLSelectElement>(`select[name="${CSS.escape(name)}"]`);
     if (select) {
+      if (isHistoricalBirthCountry(select.value)) return;
       const hasOption = Array.from(select.options).some((o) => o.value === nextValue);
       if (hasOption) {
         select.value = nextValue;
@@ -306,9 +311,7 @@ export default function AddressMapPicker({
     }
     setMapSearchStatus("Searching...");
     try {
-      const country = (
-        document.querySelector<HTMLSelectElement>(`select[name="${CSS.escape(countryFieldName)}"]`)?.value || ""
-      ).trim();
+      const country = readCountryForPlaceSearch(countryFieldName);
       const query = country ? `${q}, ${country}` : q;
       const res = await fetch(
         `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=en&q=${encodeURIComponent(query)}`,

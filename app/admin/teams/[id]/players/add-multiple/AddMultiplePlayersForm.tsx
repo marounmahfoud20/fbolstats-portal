@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { addMultipleClubPlayers } from '@/lib/actions';
 import { COUNTRIES } from '@/lib/countries';
 import PlaceOfBirthInput from '@/components/PlaceOfBirthInput';
+import BirthCountryOptions from '@/components/BirthCountryOptions';
 import MembershipSaveForm from '@/components/MembershipSaveForm';
 import { parseDayFirstDate } from '@/lib/date-input';
 
@@ -134,7 +135,7 @@ export default function AddMultiplePlayersForm({ teamId, teamName, teamCountry }
 
                 <select name={`country_of_birth[${i}]`} value={rowValues[i].country_of_birth || ""} onChange={(event) => updateRow(i, "country_of_birth", event.target.value)} className="w-[150px] border border-gray-400 p-1 outline-none bg-white text-gray-700">
                   <option value="" style={{ color: 'grey' }}>Country of Birth</option>
-                  {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  <BirthCountryOptions selected={rowValues[i].country_of_birth} />
                 </select>
 
                 <select name={`nationality[${i}]`} value={rowValues[i].nationality || ""} onChange={(event) => updateRow(i, "nationality", event.target.value)} className="w-[150px] border border-gray-400 p-1 outline-none bg-white text-gray-700">

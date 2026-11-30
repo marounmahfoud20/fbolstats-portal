@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { getCountryForPlaceSearch } from "@/lib/birth-countries";
 
 type PlaceOfBirthInputProps = {
   name: string;
@@ -32,9 +33,10 @@ export default function PlaceOfBirthInput({
 
     const timer = setTimeout(async () => {
       try {
-        const country = countryFieldKey
-          ? (document.querySelector<HTMLSelectElement>(`select[name="${CSS.escape(countryFieldKey)}"]`)?.value || "").trim()
-          : "";
+        const select = countryFieldKey
+          ? document.querySelector<HTMLSelectElement>(`select[name="${CSS.escape(countryFieldKey)}"]`)
+          : null;
+        const country = getCountryForPlaceSearch(select?.value ?? "");
         const res = await fetch(
           `/api/place-suggestions?q=${encodeURIComponent(q)}${country ? `&country=${encodeURIComponent(country)}` : ""}`,
           { cache: "no-store" }

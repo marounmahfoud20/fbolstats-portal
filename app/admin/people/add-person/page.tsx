@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { createPerson } from '@/lib/actions';
 import { COUNTRIES } from '@/lib/countries';
-import PlaceOfBirthInput from '@/components/PlaceOfBirthInput';
+import AddressMapPicker from '@/components/AddressMapPicker';
+import BirthCountryOptions from '@/components/BirthCountryOptions';
 
 export default function AddPersonPage() {
   const [status, setStatus] = useState("active");
@@ -170,18 +171,20 @@ export default function AddPersonPage() {
 
             <div className="flex flex-col">
               <label className="font-semibold mb-1">Place of Birth</label>
-              <PlaceOfBirthInput
+              <AddressMapPicker
                 name="placeOfBirth"
+                valueMode="city"
                 countryFieldName="countryOfBirth"
-                className="border border-[#040f4f] p-1.5 outline-none focus:ring-1 focus:ring-[#040f4f] w-full"
+                placeholder="Place of Birth"
+                className="outline-none focus:ring-1 focus:ring-[#040f4f] w-full"
               />
             </div>
 
             <div className="flex flex-col">
-              <label className="font-semibold mb-1">Country of Birth</label>
-              <select name="countryOfBirth" required className="border border-[#040f4f] p-1.5 bg-white outline-none focus:ring-1 focus:ring-[#040f4f]">
+              <label htmlFor="countryOfBirth" className="font-semibold mb-1">Country of Birth</label>
+              <select id="countryOfBirth" name="countryOfBirth" required className="min-w-0 border border-[#040f4f] p-1.5 bg-white outline-none focus:ring-1 focus:ring-[#040f4f]">
                 <option value=""></option>
-                {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                <BirthCountryOptions />
               </select>
             </div>
 
