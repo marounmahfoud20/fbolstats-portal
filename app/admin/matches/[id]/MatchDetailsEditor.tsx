@@ -6,6 +6,7 @@ import { saveMatchDetails, saveMatchEventEntry, saveMatchMeta, saveMatchReferees
 import MatchShirtNumberEditor from "@/components/MatchShirtNumberEditor";
 import { getDuplicateLineupShirts, shirtNumberOrder } from "@/lib/edition-shirt-numbers";
 import { combineGoalAndAssistEvents } from "@/lib/goal-assist-events";
+import { isBookingEvent, isCoachRole } from "@/lib/match-bookings";
 import { isSubstitutionIn, matchTime, playersOnField } from "@/lib/substitutions";
 import { saveTeamOwnGoal } from "@/lib/team-own-goal-actions";
 import MatchNoteForm from "./MatchNoteForm";
@@ -20,11 +21,12 @@ type Person = {
 };
 type Appearance = { id: number; role: string; teamId: number | null; person: Person; teamName: string | null; teamLogo: string | null };
 
-type SelectedPlayer = {
+type EventRecipient = {
   id: number;
   teamName: string;
   name: string;
   teamId: number | null;
+  coachAppearanceId?: number;
 };
 
 type PlayerEventType = "goal" | "own_goal" | "penalty_goal" | "penalty_missed" | "yellow_card" | "second_yellow" | "red_card" | "assist" | "sub_in" | "sub_out";
@@ -226,7 +228,8 @@ export default function MatchDetailsEditor({
   });
   const [scores, setScores] = useState(savedScores);
 
-  const [selectedPlayer, setSelectedPlayer] = useState<SelectedPlayer | null>(null);
+  const [eventRecipient, setEventRecipient] = useState<EventRecipient | null>(null);
+  const eventForm = useRef<HTMLDivElement>(null);
   const [selectedEvent, setSelectedEvent] = useState<PlayerEventType>((initialEvents[0]?.eventType as PlayerEventType) || "goal");
   const [eventMinute, setEventMinute] = useState("");
   const [eventExtraTime, setEventExtraTime] = useState("");
@@ -253,7 +256,7 @@ export default function MatchDetailsEditor({
     if (savesInProgress.current.event || savesInProgress.current.substitution) return;
     const entry = eventRows.find((event) => event.personId === incoming.person.id && event.teamId === incoming.teamId && event.eventType === "sub_in" && event.substitutionId);
     const outgoing = entry && eventRows.find((event) => event.substitutionId === entry.substitutionId && event.eventType === "sub_out");
-    setSelectedPlayer(null);
+    setEventRecipient(null);
     setEditingEventId(null);
     setSubstitutionError("");
     setSubstitution({
@@ -331,8 +334,16 @@ export default function MatchDetailsEditor({
     }
     setSubstitution(null);
     setEventError("");
-    const appearance = appearances.find((a) => a.person.id === event.personId && a.teamId === event.teamId);
-    setSelectedPlayer({ id: event.personId, name: event.playerName, teamName: event.teamName || "", teamId: appearance?.teamId ?? null });
+    const coach = isBookingEvent(event.eventType) && appearances.find(
+      (a) => a.person.id === event.personId && a.teamId === event.teamId && isCoachRole(a.role)
+    );
+    setEventRecipient({
+      id: event.personId,
+      name: event.playerName,
+      teamName: event.teamName || "",
+      teamId: event.teamId,
+      coachAppearanceId: coach ? coach.id : undefined,
+    });
     setEditingEventId(event.id);
     setSelectedEvent(event.eventType as PlayerEventType);
     setEventMinute(event.minute || "");
@@ -342,18 +353,26 @@ export default function MatchDetailsEditor({
     setBookingReason(event.bookingReason || "");
   };
 
-  const selectEventPlayer = (appearance: Appearance) => {
+  const selectEventRecipient = (appearance: Appearance) => {
     if (savesInProgress.current.event || savesInProgress.current.substitution) return;
     setSubstitution(null);
     setEventError("");
     setEditingEventId(null);
-    setSelectedPlayer({ id: appearance.person.id, name: displayName(appearance.person), teamName: appearance.teamName || "", teamId: appearance.teamId });
-    setSelectedEvent("goal");
+    const isCoach = isCoachRole(appearance.role);
+    setEventRecipient({
+      id: appearance.person.id,
+      name: displayName(appearance.person),
+      teamName: appearance.teamName || "",
+      teamId: appearance.teamId,
+      coachAppearanceId: isCoach ? appearance.id : undefined,
+    });
+    setSelectedEvent(isCoach ? "yellow_card" : "goal");
     setEventMinute("");
     setEventExtraTime("");
     setAssistPersonId("");
     setGoalType("");
     setBookingReason("");
+    if (isCoach) requestAnimationFrame(() => eventForm.current?.scrollIntoView({ block: "nearest" }));
   };
 
   const lineups = useMemo(() => {
@@ -361,9 +380,7 @@ export default function MatchDetailsEditor({
     const teamBAppearances = appearances.filter((a) => a.teamName === match.teamB);
     const byShirt = (a: Appearance, b: Appearance) =>
       shirtNumberOrder(initialShirts[a.person.id]) - shirtNumberOrder(initialShirts[b.person.id]);
-    const headCoach = (staff: Appearance[]) => staff.find((a) =>
-      ["coach", "headcoach", "interimcoach"].includes(a.role.trim().toLowerCase().replace(/[ _-]/g, ""))
-    ) || null;
+    const headCoach = (staff: Appearance[]) => staff.find((a) => isCoachRole(a.role)) || null;
     const refs = appearances.filter((a) => a.teamId === null || a.role.toLowerCase().includes("referee") || a.role.includes("Assistant") || a.role.includes("4th"));
 
     return {
@@ -485,25 +502,27 @@ export default function MatchDetailsEditor({
 
   const supportsAssist = selectedEvent === "goal";
   const supportsGoalType = selectedEvent === "goal" || selectedEvent === "own_goal" || selectedEvent === "penalty_goal";
-  const supportsBookingReason = selectedEvent === "yellow_card" || selectedEvent === "second_yellow" || selectedEvent === "red_card";
+  const supportsBookingReason = isBookingEvent(selectedEvent);
+  const bookingOnly = eventRecipient?.coachAppearanceId !== undefined;
+  const eventOptions = bookingOnly ? EVENT_OPTIONS.filter((event) => isBookingEvent(event.key)) : EVENT_OPTIONS;
 
   const assistOptions = useMemo(() => {
     const goalTime = matchTime(eventMinute, eventExtraTime);
-    if (!selectedPlayer || selectedPlayer.teamId === null || !goalTime) return [];
+    if (!eventRecipient || eventRecipient.teamId === null || !goalTime) return [];
     const activePlayers = playersOnField(
       appearances.map((a) => ({ personId: a.person.id, teamId: a.teamId, role: a.role })),
       eventRows,
-      selectedPlayer.teamId,
+      eventRecipient.teamId,
       goalTime,
     );
     return appearances
       .filter(
         (a) =>
           a.teamId !== null &&
-          a.teamId === selectedPlayer.teamId &&
+          a.teamId === eventRecipient.teamId &&
           (a.role === "Starter" || a.role === "Substitute") &&
           activePlayers.has(a.person.id) &&
-          a.person.id !== selectedPlayer.id
+          a.person.id !== eventRecipient.id
       )
       .map((a) => ({
         id: a.person.id,
@@ -514,43 +533,37 @@ export default function MatchDetailsEditor({
         const orderB = shirtNumberOrder(initialShirts[b.id]);
         return (orderA - orderB) || a.label.localeCompare(b.label);
       });
-  }, [appearances, selectedPlayer, initialShirts, eventRows, eventMinute, eventExtraTime]);
+  }, [appearances, eventRecipient, initialShirts, eventRows, eventMinute, eventExtraTime]);
   const eligibleAssistId = assistOptions.some((a) => String(a.id) === assistPersonId) ? assistPersonId : "";
 
   const persistEvent = async () => {
-    if (!selectedPlayer || savesInProgress.current.event) return;
-    const playerAppearance = appearances.find((a) => a.person.id === selectedPlayer.id && a.teamId !== null);
+    if (!eventRecipient || savesInProgress.current.event) return;
     const assistName = assistOptions.find((a) => String(a.id) === eligibleAssistId)?.label || null;
     savesInProgress.current.event = true;
     setSavingEvent(true);
     setEventError("");
     try {
-      await saveMatchEventEntry(match.id, {
+      const result = await saveMatchEventEntry(match.id, {
         eventId: editingEventId,
-        personId: selectedPlayer.id,
+        personId: eventRecipient.id,
         assistPersonId: supportsAssist && eligibleAssistId ? parseInt(eligibleAssistId) : null,
-        teamId: playerAppearance?.teamId ?? null,
+        teamId: eventRecipient.teamId,
+        coachAppearanceId: eventRecipient.coachAppearanceId,
         eventType: selectedEvent,
         minute: eventMinute,
         extraTime: eventExtraTime,
         goalType: supportsGoalType ? goalType : "",
         bookingReason: supportsBookingReason ? bookingReason : "",
       });
+      if (!result.ok) {
+        setEventError(result.error);
+        return;
+      }
       const nextItem = {
-        id: editingEventId || Date.now(),
-        personId: selectedPlayer.id,
-        assistPersonId: supportsAssist && eligibleAssistId ? parseInt(eligibleAssistId) : null,
-        teamId: playerAppearance?.teamId ?? null,
-        eventType: selectedEvent,
-        minute: eventMinute || null,
-        extraTime: eventExtraTime || null,
-        goalType: supportsGoalType ? goalType || null : null,
-        bookingReason: supportsBookingReason ? bookingReason || null : null,
-        substitutionId: null,
-        substitutionReason: null,
-        playerName: selectedPlayer.name,
+        ...result.event,
+        playerName: eventRecipient.name,
         assistPlayerName: assistName,
-        teamName: selectedPlayer.teamName,
+        teamName: eventRecipient.teamName,
       };
       setEventRows((prev) => editingEventId ? prev.map((x) => (x.id === editingEventId ? nextItem : x)) : [nextItem, ...prev]);
       setEventMinute("");
@@ -559,7 +572,7 @@ export default function MatchDetailsEditor({
       setGoalType("");
       setBookingReason("");
       setEditingEventId(null);
-      setSelectedPlayer(null);
+      setEventRecipient(null);
     } catch {
       setEventError("Could not save the match event. Please try again.");
     } finally {
@@ -760,20 +773,20 @@ export default function MatchDetailsEditor({
             </div>
           ) : null}
 
-          {selectedPlayer ? (
-            <div className="border border-[#c50000] bg-white rounded-md overflow-hidden">
+          {eventRecipient ? (
+            <div ref={eventForm} className="border border-[#c50000] bg-white rounded-md overflow-hidden">
               <div className="bg-[#dbeafe] border-b border-[#c50000] text-[20px] font-bold px-3 py-1">Add/Edit Match Event</div>
               <form className="p-2 flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void persistEvent(); }}>
                 <div className="flex items-center gap-2 whitespace-nowrap overflow-x-auto">
-                  <span className="font-bold min-w-fit">{selectedPlayer.name}</span>
-                  {EVENT_OPTIONS.map((event) => (
+                  <span className="font-bold min-w-fit">{eventRecipient.name}</span>
+                  {eventOptions.map((event) => (
                     <label key={event.key} className="flex items-center gap-1 min-w-fit" title={event.title}>
                       <input type="radio" name="player-event-type" checked={selectedEvent === event.key} onChange={() => setSelectedEvent(event.key)} />
                       <img src={event.iconSrc} alt={event.title} className="w-5 h-5 object-contain" />
                     </label>
                   ))}
-                  <span className="font-bold">M</span><input value={eventMinute} onChange={(e) => setEventMinute(e.target.value)} className="w-12 border border-gray-400 px-1 h-6" />
-                  <span className="font-bold">E</span><input value={eventExtraTime} onChange={(e) => setEventExtraTime(e.target.value)} className="w-10 border border-gray-400 px-1 h-6" />
+                  <span className="font-bold">M</span><input aria-label="Minute" required={bookingOnly} value={eventMinute} onChange={(e) => setEventMinute(e.target.value)} className="w-12 border border-gray-400 px-1 h-6" />
+                  <span className="font-bold">E</span><input aria-label="Added time" value={eventExtraTime} onChange={(e) => setEventExtraTime(e.target.value)} className="w-10 border border-gray-400 px-1 h-6" />
                   <button type="submit" disabled={savingEvent} className="h-6 px-3 border border-gray-500 bg-[#efefef] font-bold text-[12px] disabled:opacity-60">{savingEvent ? "Saving..." : "Save"}</button>
                 </div>
                 {(supportsAssist || supportsGoalType || supportsBookingReason) ? (
@@ -798,7 +811,7 @@ export default function MatchDetailsEditor({
                       </select>
                     ) : null}
                     {supportsBookingReason ? (
-                      <select value={bookingReason} onChange={(e) => setBookingReason(e.target.value)} className="h-6 border border-gray-400 px-1 min-w-[220px]">
+                      <select aria-label="Booking reason" value={bookingReason} onChange={(e) => setBookingReason(e.target.value)} className="h-6 border border-gray-400 px-1 min-w-[220px]">
                         {BOOKING_REASONS.map((r) => (
                           <option key={r || "__empty"} value={r}>{r || "Booking Reason"}</option>
                         ))}
@@ -899,7 +912,7 @@ export default function MatchDetailsEditor({
                 <div key={team} className={alignment} aria-label={`Head coach for ${team}`}>
                   <div className="font-bold">Head coach</div>
                   {coach ? (
-                    <a href={`/admin/people/${coach.person.id}`} className="text-blue-700 hover:underline">{displayName(coach.person)}</a>
+                    <button type="button" disabled={savingSubstitution} onClick={() => selectEventRecipient(coach)} className="text-blue-700 hover:underline">{displayName(coach.person)}</button>
                   ) : <span className="text-gray-500">Not assigned</span>}
                 </div>
               ))}
@@ -917,7 +930,7 @@ export default function MatchDetailsEditor({
                 return (
                   <div key={`starter-${i}`} className="grid grid-cols-[250px_30px_28px_56px_18px_56px_28px_30px_250px] items-center leading-6">
                     <span className={`text-right ${hasDuplicateShirt(left) ? "bg-orange-100" : ""}`}>
-                      {left ? <button type="button" disabled={savingSubstitution} onClick={() => selectEventPlayer(left)} className="hover:underline">{leftName}</button> : "\u00A0"}
+                      {left ? <button type="button" disabled={savingSubstitution} onClick={() => selectEventRecipient(left)} className="hover:underline">{leftName}</button> : "\u00A0"}
                     </span>
                     <span className="text-center font-bold">{leftPos || "\u00A0"}</span>
                     <span className="text-center">{leftFlag || "\u00A0"}</span>
@@ -927,7 +940,7 @@ export default function MatchDetailsEditor({
                     <span className="text-center">{rightFlag || "\u00A0"}</span>
                     <span className="text-center font-bold">{rightPos || "\u00A0"}</span>
                     <span className={`text-left ${hasDuplicateShirt(right) ? "bg-orange-100" : ""}`}>
-                      {right ? <button type="button" disabled={savingSubstitution} onClick={() => selectEventPlayer(right)} className="hover:underline">{rightName}</button> : "\u00A0"}
+                      {right ? <button type="button" disabled={savingSubstitution} onClick={() => selectEventRecipient(right)} className="hover:underline">{rightName}</button> : "\u00A0"}
                     </span>
                   </div>
                 );
@@ -945,7 +958,7 @@ export default function MatchDetailsEditor({
                 return (
                   <div key={`sub-${i}`} className="grid grid-cols-[250px_30px_28px_56px_18px_56px_28px_30px_250px] items-center leading-6 bg-gray-50">
                     <span className={`text-right ${hasDuplicateShirt(left) ? "bg-orange-100" : ""}`}>
-                      {left ? <button type="button" disabled={savingSubstitution} onClick={() => selectEventPlayer(left)} className="hover:underline">{leftName}</button> : "\u00A0"}
+                      {left ? <button type="button" disabled={savingSubstitution} onClick={() => selectEventRecipient(left)} className="hover:underline">{leftName}</button> : "\u00A0"}
                     </span>
                     <span className="text-center font-bold">{leftPos || "\u00A0"}</span>
                     <span className="text-center">{leftFlag || "\u00A0"}</span>
@@ -955,7 +968,7 @@ export default function MatchDetailsEditor({
                     <span className="text-center">{rightFlag || "\u00A0"}</span>
                     <span className="text-center font-bold">{rightPos || "\u00A0"}</span>
                     <span className={`text-left ${hasDuplicateShirt(right) ? "bg-orange-100" : ""}`}>
-                      {right ? <button type="button" disabled={savingSubstitution} onClick={() => selectEventPlayer(right)} className="hover:underline">{rightName}</button> : "\u00A0"}
+                      {right ? <button type="button" disabled={savingSubstitution} onClick={() => selectEventRecipient(right)} className="hover:underline">{rightName}</button> : "\u00A0"}
                     </span>
                   </div>
                 );

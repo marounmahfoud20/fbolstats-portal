@@ -9,6 +9,7 @@ import { randomUUID } from "crypto";
 import { getAdminUserFromCookies } from "@/lib/adminAuth";
 import { isSubstitutionIn, matchTime, playersOnField } from "@/lib/substitutions";
 import { getLineupShirtNumbers } from "@/lib/edition-shirt-numbers";
+import { isBookingEvent, isCoachRole } from "@/lib/match-bookings";
 
 class SubstitutionValidationError extends Error {}
 
@@ -261,6 +262,7 @@ export async function saveMatchEventEntry(
     personId: number;
     assistPersonId?: number | null;
     teamId?: number | null;
+    coachAppearanceId?: number;
     eventType: string;
     minute?: string;
     extraTime?: string;
@@ -269,63 +271,44 @@ export async function saveMatchEventEntry(
   }
 ) {
   return withAdminActivity("saveMatchEventEntry", { matchId, payload }, async () => {
-  try {
-    if (payload.eventId) {
-      await prisma.matchEvent.update({
-        where: { id: payload.eventId },
-        data: {
-          personId: payload.personId,
-          assistPersonId: payload.assistPersonId ?? null,
-          teamId: payload.teamId ?? null,
-          eventType: payload.eventType,
-          minute: payload.minute || null,
-          extraTime: payload.extraTime || null,
-          goalType: payload.goalType || null,
-          bookingReason: payload.bookingReason || null,
-        } as never,
-      } as never);
-    } else {
-      await prisma.matchEvent.create({
-        data: {
-          matchId,
-          personId: payload.personId,
-          assistPersonId: payload.assistPersonId ?? null,
-          teamId: payload.teamId ?? null,
-          eventType: payload.eventType,
-          minute: payload.minute || null,
-          extraTime: payload.extraTime || null,
-          goalType: payload.goalType || null,
-          bookingReason: payload.bookingReason || null,
-        } as never,
-      } as never);
-    }
-  } catch {
-    if (payload.eventId) {
-      await prisma.matchEvent.update({
-        where: { id: payload.eventId },
-        data: {
-          personId: payload.personId,
-          teamId: payload.teamId ?? null,
-          eventType: payload.eventType,
-          minute: payload.minute || null,
-          extraTime: payload.extraTime || null,
-        },
-      });
-    } else {
-      await prisma.matchEvent.create({
-        data: {
-          matchId,
-          personId: payload.personId,
-          teamId: payload.teamId ?? null,
-          eventType: payload.eventType,
-          minute: payload.minute || null,
-          extraTime: payload.extraTime || null,
-        },
-      });
-    }
-  }
-  revalidatePath(`/admin/matches/${matchId}`);
+    if (!getAdminUserFromCookies(await cookies())) throw new Error("Unauthorized");
 
+    const data = {
+      personId: payload.personId,
+      assistPersonId: payload.assistPersonId ?? null,
+      teamId: payload.teamId ?? null,
+      eventType: payload.eventType,
+      minute: payload.minute || null,
+      extraTime: payload.extraTime || null,
+      goalType: payload.goalType || null,
+      bookingReason: payload.bookingReason || null,
+    };
+
+    if (payload.coachAppearanceId !== undefined) {
+      if (!isBookingEvent(payload.eventType)) return { ok: false as const, error: "Choose a card for the coach." };
+      const time = matchTime(payload.minute || "", payload.extraTime || "");
+      if (!time) return { ok: false as const, error: "Enter a valid minute, such as 65 or 90+3." };
+
+      const coach = await prisma.matchAppearance.findFirst({
+        where: { id: payload.coachAppearanceId, matchId, personId: data.personId, teamId: data.teamId },
+        select: { role: true, teamId: true },
+      });
+      if (!coach || coach.teamId === null || !isCoachRole(coach.role)) {
+        return { ok: false as const, error: "The coach assignment has changed. Reload the match and try again." };
+      }
+
+      data.minute = String(time[0]);
+      data.extraTime = time[1] ? String(time[1]) : null;
+      data.assistPersonId = null;
+      data.goalType = null;
+    }
+
+    const event = payload.eventId
+      ? await prisma.matchEvent.update({ where: { id: payload.eventId, matchId }, data })
+      : await prisma.matchEvent.create({ data: { ...data, matchId } });
+
+    revalidatePath(`/admin/matches/${matchId}`);
+    return { ok: true as const, event };
   });
 }
 

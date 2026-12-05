@@ -277,6 +277,7 @@ function actionHarness({ fail = false, authenticated = true } = {}) {
     '@/lib/adminAuth': { getAdminUserFromCookies: () => authenticated ? 'admin' : null },
     '@/lib/substitutions': {},
     '@/lib/edition-shirt-numbers': load('../lib/edition-shirt-numbers.ts'),
+    '@/lib/match-bookings': load('../lib/match-bookings.ts'),
   });
   return { saveMatchLineups, state: () => plain(state), calls };
 }
