@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { uploadPersonImage } from "@/lib/actions";
+import { uploadPersonImage } from "@/lib/person-photo-actions";
+import { personPhotoError, photoAccept } from "@/lib/person-photo-upload";
 
 export default function UploadPictureButton({ personId }: { personId: number }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -17,11 +18,17 @@ export default function UploadPictureButton({ personId }: { personId: number }) 
 
     setIsUploading(true);
     try {
+      const error = personPhotoError(file);
+      if (error) {
+        alert(error);
+        return;
+      }
       const formData = new FormData();
       formData.append("file", file);
       formData.append("personId", personId.toString());
 
-      await uploadPersonImage(formData);
+      const result = await uploadPersonImage(formData);
+      if (!result.ok) alert(result.error);
     } catch (error) {
       console.error("Failed to upload image", error);
       alert("Failed to upload image. Please try again.");
@@ -51,7 +58,7 @@ export default function UploadPictureButton({ personId }: { personId: number }) 
         type="file" 
         ref={fileInputRef} 
         onChange={handleFileChange} 
-        accept="image/*" 
+        accept={photoAccept}
         className="hidden" 
       />
     </>

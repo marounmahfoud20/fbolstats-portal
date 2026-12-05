@@ -1014,44 +1014,6 @@ export async function createTeamForClubEntity(formData: FormData) {
   });
 }
 
-export async function uploadPersonImage(formData: FormData) {
-  return withAdminActivity("uploadPersonImage", { formData }, async () => {
-  const file = formData.get('file') as File;
-  const personId = formData.get('personId') as string;
-
-  if (!file || !personId) {
-    throw new Error('File and personId are required');
-  }
-
-  const bytes = await file.arrayBuffer();
-  const buffer = Buffer.from(bytes);
-
-  const uploadDir = join(process.cwd(), 'public', 'uploads', 'people');
-
-  try {
-    await mkdir(uploadDir, { recursive: true });
-  } catch (err) {
-    // ignore
-  }
-
-  const ext = file.name.split('.').pop() || 'jpg';
-  const filename = `${personId}.${ext}`;
-  const filepath = join(uploadDir, filename);
-
-  await writeFile(filepath, buffer);
-
-  const imagePath = `/uploads/people/${filename}`;
-
-  await prisma.person.update({
-    where: { id: parseInt(personId) },
-    data: { image: imagePath }
-  });
-
-  revalidatePath(`/admin/people/${personId}`);
-
-  });
-}
-
 export async function searchTeams(query: string, genderFilter: string = "both") {
   // Don't search if they haven't typed at least 2 letters
   if (!query || query.length < 2) {

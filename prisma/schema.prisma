@@ -265,6 +265,15 @@ model Person {
   matchEvents     MatchEvent[]
   assistedEvents  MatchEvent[]      @relation("MatchEventAssist")
   shirts          MatchShirtNumber[]
+  photo           PersonPhoto?
+}
+
+model PersonPhoto {
+  personId     Int    @id
+  person       Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+  version      String
+  contentType  String
+  content      Bytes
 }
 
 // ----------------------------------------------------
